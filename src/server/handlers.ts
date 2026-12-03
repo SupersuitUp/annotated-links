@@ -69,11 +69,16 @@ export function createLinksHandlers<M extends string>(host: AnnotatedLinksHost<M
     },
     // Body: { text } for a typed reply, or { replyId, contentType, durationSec } for a spoken one
     // whose bytes are already in storage. A spoken reply's words are written after the answer goes.
+    // Body { reaction: { replyId, emoji, value } } adds (true) or takes back (false) this person's
+    // emoji on a reply, and answers the link; nobody is told.
     replies: {
       POST: (req: Request, { params }: IdParams) => handle(async () => {
         const m = await signedIn(req)
         const { id } = await params
         const body = (await req.json()) as Record<string, unknown> | null
+        // { reaction: { replyId, emoji, value } } is an emoji on a reply, through the same route, so
+        // an app's existing replies route takes reactions with no new file.
+        if (body && typeof body === 'object' && 'reaction' in body) return json(await store.react(m, id, body.reaction as never))
         if (body && typeof body === 'object' && 'replyId' in body) {
           const link = await store.fileVoiceReply(m, id, body as never)
           const replyId = body.replyId as string

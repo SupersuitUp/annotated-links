@@ -249,3 +249,72 @@ describe('LinkDetail: deleting', () => {
     expect(shares).not.toHaveBeenCalled()
   })
 })
+
+describe('LinkDetail reactions', () => {
+  const R = (over: Record<string, unknown> = {}) => ({ id: 'r1', by: 'bo', at: '2026-09-03T14:00:00.000Z', text: 'so true', ...over })
+  const reactionCalls = (f: ReturnType<typeof stubFetch>) =>
+    callsTo(f, '/api/links/l1/replies').map(([, i]) => bodyOf(i)).filter((b) => 'reaction' in b)
+
+  it('draws each emoji on a reply with its count, and offers to react', () => {
+    stubFetch()
+    render(<LinkDetail link={link({ replies: [R({ reactions: [
+      { by: 'ada', emoji: '❤️', at: 'x' }, { by: 'bo', emoji: '❤️', at: 'x' }, { by: 'bo', emoji: '🦄', at: 'x' },
+    ] })] })} />)
+    const heart = screen.getByRole('button', { name: /❤️ · Ada, Bo/ })
+    expect(heart).toHaveTextContent('❤️2')
+    expect(heart).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /🦄 · Bo/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('button', { name: 'Add 😂' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'React to this reply' })).toBeInTheDocument()
+  })
+
+  it('opens the six quick picks then any emoji, and draws a pick before the server answers', async () => {
+    let answer!: (r: Response) => void
+    const f = stubFetch((url, init) => (url === '/api/links/l1/replies' && 'reaction' in bodyOf(init) ? new Promise<Response>((res) => { answer = res }) : undefined))
+    render(<LinkDetail link={link({ replies: [R()] })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'React to this reply' }))
+    const picks = screen.getAllByRole('button', { name: /^Add (?!any)/ }).map((b) => b.textContent)
+    expect(picks).toEqual(['❤️', '😂', '🥹', '😮', '🔥', '🙏'])
+    expect(screen.getByRole('button', { name: 'Add any emoji' })).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add 😂' })) })
+    expect(reactionCalls(f)).toEqual([{ reaction: { replyId: 'r1', emoji: '😂', value: true } }])
+    expect(screen.getByRole('button', { name: /😂 · Ada/ })).toHaveTextContent('😂1')
+    await act(async () => { answer(Response.json(link({ replies: [R({ reactions: [{ by: 'ada', emoji: '😂', at: 'y' }] })] }))) })
+    expect(screen.getByRole('button', { name: /😂 · Ada/ })).toHaveTextContent('😂1')
+  })
+
+  it('takes back your own emoji on a tap, and leaves other people\'s', async () => {
+    const f = stubFetch((url, init) => (url === '/api/links/l1/replies' && 'reaction' in bodyOf(init)
+      ? Response.json(link({ replies: [R({ reactions: [{ by: 'bo', emoji: '❤️', at: 'x' }] })] }))
+      : undefined))
+    render(<LinkDetail link={link({ replies: [R({ reactions: [{ by: 'ada', emoji: '❤️', at: 'x' }, { by: 'bo', emoji: '❤️', at: 'x' }] })] })} />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /❤️ · Ada, Bo/ })) })
+    expect(reactionCalls(f)).toEqual([{ reaction: { replyId: 'r1', emoji: '❤️', value: false } }])
+    const heart = screen.getByRole('button', { name: /❤️ · Bo/ })
+    expect(heart).toHaveTextContent('❤️1')
+    expect(heart).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('takes any emoji typed into the free pick', async () => {
+    const f = stubFetch((url, init) => (url === '/api/links/l1/replies' && 'reaction' in bodyOf(init)
+      ? Response.json(link({ replies: [R({ reactions: [{ by: 'ada', emoji: '🦄', at: 'x' }] })] }))
+      : undefined))
+    render(<LinkDetail link={link({ replies: [R()] })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'React to this reply' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add any emoji' }))
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Pick any emoji' }), { target: { value: '🦄' } }) })
+    expect(reactionCalls(f)).toEqual([{ reaction: { replyId: 'r1', emoji: '🦄', value: true } }])
+    expect(screen.getByRole('button', { name: /🦄 · Ada/ })).toBeInTheDocument()
+  })
+
+  it('puts it back as it was and says why when the server refuses', async () => {
+    stubFetch((url, init) => (url === '/api/links/l1/replies' && 'reaction' in bodyOf(init)
+      ? Response.json({ error: 'That reply is not here any more.' }, { status: 404 })
+      : undefined))
+    render(<LinkDetail link={link({ replies: [R()] })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'React to this reply' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add 🔥' })) })
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('That reply is not here any more.'))
+    expect(screen.queryByRole('button', { name: /🔥 · Ada/ })).toBeNull()
+  })
+})

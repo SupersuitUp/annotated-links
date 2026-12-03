@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.0
+
+- **Every reply takes emoji reactions.** Under each reply, `LinkDetail` shows the emoji people have
+  used, each with its count, and "React to this reply", which opens the six quick picks (❤️ 😂 🥹
+  😮 🔥 🙏), any emoji already used there, and a + for any other emoji from the phone's keyboard.
+  Tapping your own emoji takes it back. The row is Cowitness's own `EmojiReactions`, so it looks
+  and behaves as Cofounders' Discussion does. A tap is drawn at once and replaced by what the
+  server keeps; a refusal puts it back and shows the server's words.
+- **Kept on the reply, through the replies route an app already mounts.** `POST
+  <api>/[id]/replies` with `{ reaction: { replyId, emoji, value } }` adds (`true`) or takes back
+  (`false`) the person's emoji and answers the link. Anyone who may read the link may react, the
+  replier included; nobody is told. The server checks it with Cowitness's `isSingleEmoji` and
+  `setEmojiReaction`: one emoji (flags, skin tones and joined emoji included, 32 characters at
+  most), one of each per person per reply. Anything else is 400 "Pick one emoji."; a reply the
+  link does not hold is 404 "That reply is not here any more."; someone who may not read the link
+  gets 404 as for a missing link. New store method `react`, new type `ReplyReaction`, and
+  `Reply.reactions?: { by, emoji, at }[]`, absent until someone reacts.
+- **Peer `@supersuit/cowitness` is now `^0.3.9`** (was `^0.2.0`), the first version with
+  `isSingleEmoji`, the any-emoji pick and `EmojiReactions`' `anyEmoji`.
+
+No new route file. An app upgrades the package (and Cowitness to 0.3.9 or later, if it is older);
+its existing replies route takes reactions as it is.
+
 ## 0.1.1
 
 - **A sender can delete a link.** `DELETE <api>/[id]` (`handlers.link.DELETE`) removes the link for

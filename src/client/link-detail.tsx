@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { setEmojiReaction } from '@supersuit/cowitness'
 import type { AnnotatedLink, Reply } from '../types.js'
 import { useLinks } from './context.js'
 import { namesOf, shortDate } from './format.js'
 import { LinkCard } from './link-card.js'
 import { deleteAt, postJson } from './net.js'
 import { ReplyBox } from './reply-box.js'
+import { ReplyReactions } from './reply-reactions.js'
 import { sendHeldReplies, sendReply } from './reply-send.js'
 import { forgetHeldFor } from './vault.js'
 
@@ -94,6 +96,18 @@ function DeleteLink({ link }: { link: AnnotatedLink }) {
   )
 }
 
+// This person's emoji on one reply, added (true) or taken back (false), by Cowitness's own rule: the
+// same one the server applies, so what is drawn at the tap is what the server will keep.
+function withReaction(l: AnnotatedLink, replyId: string, by: string, emoji: string, value: boolean): AnnotatedLink {
+  const i = l.replies.findIndex((r) => r.id === replyId)
+  if (i < 0) return l
+  const { reactions, changed } = setEmojiReaction(l.replies[i].reactions ?? [], { by, emoji, at: new Date().toISOString() }, value)
+  if (!changed) return l
+  const replies = [...l.replies]
+  replies[i] = { ...l.replies[i], reactions }
+  return { ...l, replies }
+}
+
 // One link, read the way the sender meant it: the why first, in large type (a spoken why plays
 // there with its words under it), then what the link is, then the conversation. A recipient's
 // first open marks it seen; the sender sees "Seen" once someone has. Who is looking comes from the
@@ -102,7 +116,9 @@ export function LinkDetail({ link: initial }: { link: AnnotatedLink }) {
   const { me, theme: t, api, nameOf, vault, config } = useLinks()
   const [link, setLink] = useState(initial)
   const [retryNote, setRetryNote] = useState<string | null>(null)
+  const [reactNote, setReactNote] = useState<string | null>(null)
   const markedFor = useRef<string | null>(null)
+  const latestReaction = useRef(0)
 
   useEffect(() => {
     const recipient = initial.by !== me && initial.to.includes(me)
@@ -126,6 +142,22 @@ export function LinkDetail({ link: initial }: { link: AnnotatedLink }) {
       setLink(await postJson<AnnotatedLink>(api.replyTranscribe(link.id, replyId), {}))
     } catch (err) {
       setRetryNote(err instanceof Error ? err.message : 'That did not go through. Try again.')
+    }
+  }
+
+  // Drawn at the tap, then replaced by the link the server answers with (only the newest tap's
+  // answer, so two quick taps never land out of order). A refusal takes back just that tap, and
+  // shows the server's words.
+  const react = async (replyId: string, emoji: string, value: boolean) => {
+    setReactNote(null)
+    setLink((l) => withReaction(l, replyId, me, emoji, value))
+    const mine = ++latestReaction.current
+    try {
+      const next = await postJson<AnnotatedLink>(api.replies(link.id), { reaction: { replyId, emoji, value } })
+      if (mine === latestReaction.current) setLink(next)
+    } catch (err) {
+      setLink((l) => withReaction(l, replyId, me, emoji, !value))
+      setReactNote(err instanceof Error ? err.message : 'That did not go through. Try again.')
     }
   }
 
@@ -170,8 +202,10 @@ export function LinkDetail({ link: initial }: { link: AnnotatedLink }) {
                 onRetry={() => retranscribe(r.id)}
               />
             )}
+            <ReplyReactions reactions={r.reactions ?? []} onToggle={(emoji, value) => void react(r.id, emoji, value)} />
           </div>
         ))}
+        {reactNote && <p role="alert" className="text-sm" style={{ color: t.danger }}>{reactNote}</p>}
         {retryNote && <p role="alert" className="text-sm" style={{ color: t.danger }}>{retryNote}</p>}
         <ReplyBox linkId={link.id} onSent={setLink} />
       </section>

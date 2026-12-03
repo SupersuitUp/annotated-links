@@ -581,3 +581,68 @@ describe('deleting a link', () => {
     expect(host.announce.shared).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('reactions on a reply', () => {
+  const setUpReply = async () => {
+    const { host, f } = fakeHost()
+    const s = createLinksStore(host)
+    const { link } = await s.share('ana', { url: URL1, why: WHY, to: ['ben'] }, 'app')
+    const replied = await s.reply('ben', link.id, { text: 'love it' })
+    return { host, f, s, id: link.id, replyId: replied.replies[0].id }
+  }
+
+  it('keeps a reaction with the reply, from anyone who may read the link, the replier included', async () => {
+    const { s, f, id, replyId } = await setUpReply()
+    const out = await s.react('ana', id, { replyId, emoji: '❤️', value: true })
+    expect(out.replies[0].reactions).toEqual([{ by: 'ana', emoji: '❤️', at: expect.any(String) }])
+    await s.react('ben', id, { replyId, emoji: '❤️', value: true })
+    const both = await s.react('ben', id, { replyId, emoji: '🦄', value: true })
+    expect(both.replies[0].reactions!.map((r) => `${r.by}${r.emoji}`)).toEqual(['ana❤️', 'ben❤️', 'ben🦄'])
+    expect((f.raw('links', id) as { replies: { reactions: unknown[] }[] }).replies[0].reactions).toHaveLength(3)
+  })
+
+  it('takes one of each emoji per person: a second add changes nothing, and a remove takes only their own', async () => {
+    const { s, id, replyId } = await setUpReply()
+    await s.react('ana', id, { replyId, emoji: '🔥', value: true })
+    await s.react('ben', id, { replyId, emoji: '🔥', value: true })
+    const again = await s.react('ana', id, { replyId, emoji: '🔥', value: true })
+    expect(again.replies[0].reactions).toHaveLength(2)
+    const off = await s.react('ana', id, { replyId, emoji: '🔥', value: false })
+    expect(off.replies[0].reactions!.map((r) => r.by)).toEqual(['ben'])
+    const offAgain = await s.react('ana', id, { replyId, emoji: '🔥', value: false })
+    expect(offAgain.replies[0].reactions!.map((r) => r.by)).toEqual(['ben'])
+  })
+
+  it('tells nobody: a reaction is not announced', async () => {
+    const { host, s, id, replyId } = await setUpReply()
+    vi.mocked(host.announce.replied).mockClear()
+    await s.react('ana', id, { replyId, emoji: '🙏', value: true })
+    expect(host.announce.replied).not.toHaveBeenCalled()
+    expect(host.announce.shared).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses anything but one emoji, a missing value, and an unknown reply, in plain words', async () => {
+    const { s, id, replyId } = await setUpReply()
+    for (const emoji of ['', 'a', 'love', '❤️❤️', '❤️ ', 5, null, '😀'.repeat(20)]) {
+      expect(await status(s.react('ana', id, { replyId, emoji: emoji as string, value: true }))).toBe(400)
+    }
+    expect(await message(s.react('ana', id, { replyId, emoji: 'love', value: true }))).toBe('Pick one emoji.')
+    expect(await status(s.react('ana', id, { replyId, emoji: '❤️', value: 'yes' as unknown as boolean }))).toBe(400)
+    expect(await status(s.react('ana', id, { replyId: 'nope-nope-nope', emoji: '❤️', value: true }))).toBe(404)
+    expect(await message(s.react('ana', id, { replyId: 'nope-nope-nope', emoji: '❤️', value: true }))).toBe('That reply is not here any more.')
+    expect(await status(s.react('ana', id, null as never))).toBe(400)
+  })
+
+  it('takes flags, skin tones and joined emoji', async () => {
+    const { s, id, replyId } = await setUpReply()
+    for (const emoji of ['🇺🇸', '👍🏽', '👩‍💻', '1️⃣']) await s.react('ana', id, { replyId, emoji, value: true })
+    expect((await s.get('ana', id)).replies[0].reactions).toHaveLength(4)
+  })
+
+  it('answers someone who may not read the link exactly as a missing link, and writes nothing', async () => {
+    const { s, f, id, replyId } = await setUpReply()
+    expect(await status(s.react('cy', id, { replyId, emoji: '❤️', value: true }))).toBe(404)
+    expect(await status(s.react('ana', 'not-a-link', { replyId, emoji: '❤️', value: true }))).toBe(404)
+    expect((f.raw('links', id) as { replies: { reactions?: unknown }[] }).replies[0].reactions).toBeUndefined()
+  })
+})

@@ -45,9 +45,9 @@ npm install @supersuit/annotated-links @supersuit/cowitness firebase-admin
 
 `firebase-admin` is for the server entry; an app that only draws the screens can leave it out.
 Node 20.18.1 or later (the floor of `undici` 7, which the preview fetcher uses). Peers: `react` and `react-dom` 19, `next` 16 (16.3.4 or later), `firebase-admin`
-13 for the server entry, and `@supersuit/cowitness` 0.2, whose client recording primitives (the
+13 for the server entry, and `@supersuit/cowitness` 0.3.9 or later, whose client recording primitives (the
 phone vault a recording waits in, `forget`, `keepMeta`, `newRecordingId`) this package records
-with. An app that also uses Cowitness's own screens keeps its own configuration; this package
+with, plus its emoji rule and `EmojiReactions` row, which reply reactions are checked and drawn with. An app that also uses Cowitness's own screens keeps its own configuration; this package
 opens its own vault database and never touches Cowitness's.
 
 With Tailwind 4, add to the stylesheet that imports Tailwind:
@@ -231,6 +231,12 @@ What each takes:
   link; it never brings the deleted one back.
 - `replies` POST: `{ text }` for a typed reply, or `{ replyId, contentType, durationSec }` for a
   spoken one whose bytes are already uploaded. A spoken reply's words are written after it answers.
+  `{ reaction: { replyId, emoji, value } }` adds (`true`) or takes back (`false`) this person's emoji
+  on a reply and answers the link; no reply is filed and nobody is told. Anyone who may read the link
+  may react, the replier included. Any single emoji counts (Cowitness's `isSingleEmoji`), one of each
+  per person per reply; anything else is 400 "Pick one emoji.", and a reply id the link does not hold
+  is 404 "That reply is not here any more." Reactions are kept on the reply as
+  `reactions: { by, emoji, at }[]`, absent until someone reacts.
 - `replyAudio` GET: a 302 to a short-lived signed URL (resolved against the request), behind the
   reader check. The reply id `why`
   plays the link's spoken why: `<api>/<id>/replies/why/audio`.

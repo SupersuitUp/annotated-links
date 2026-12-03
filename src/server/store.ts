@@ -1,14 +1,15 @@
 import 'server-only'
 import { createHash, randomUUID } from 'node:crypto'
 import type { DocumentSnapshot } from 'firebase-admin/firestore'
+import { setEmojiReaction } from '@supersuit/cowitness'
 import { RuleError, isRuleError } from '../errors.js'
 import { alreadySent, mayRead } from '../link-rules.js'
 import { normalizeUrl } from '../url.js'
 import { DEFAULT_MIN_WHY_WORDS, NOTHING_HEARD_REFUSAL, whyProblem } from '../why.js'
-import type { AnnotatedLink, LinkPreview, Reply, SpokenWhy } from '../types.js'
+import type { AnnotatedLink, LinkPreview, Reply, ReplyReaction, SpokenWhy } from '../types.js'
 import type { AnnotatedLinksHost } from './host.js'
 import {
-  AUDIO_MAX_BYTES, audioPathExt, parseAudioType, parseClientId, parseClip, parseDuration, parseReplyText, parseShareBody,
+  AUDIO_MAX_BYTES, audioPathExt, parseAudioType, parseClientId, parseClip, parseDuration, parseReaction, parseReplyText, parseShareBody,
 } from './parse.js'
 import { unfurl as defaultUnfurl } from './unfurl.js'
 
@@ -244,6 +245,25 @@ export function createLinksStore<M extends string>(host: AnnotatedLinksHost<M>) 
     return link
   }
 
+  // An emoji on a reply, from anyone who may read the link (the same people who may reply), the
+  // replier included. One of each emoji per person, by Cowitness's own rule: adding one they already
+  // have, or taking back one they do not, writes nothing. Nobody is told: a reaction is quiet.
+  async function react(m: M, id: string, body: { replyId: string; emoji: string; value: boolean }): Promise<AnnotatedLink<M>> {
+    const { replyId, emoji, value } = parseReaction(body)
+    const at = nowIso()
+    const { link } = await rewrite(m, id, (l) => {
+      const i = l.replies.findIndex((r) => r.id === replyId)
+      if (i < 0) throw new RuleError('That reply is not here any more.', 404)
+      const proposed: ReplyReaction<M> = { by: m, emoji, at }
+      const { reactions, changed } = setEmojiReaction(l.replies[i].reactions ?? [], proposed, value)
+      if (!changed) return null
+      const replies = [...l.replies]
+      replies[i] = { ...l.replies[i], reactions }
+      return { ...l, replies }
+    })
+    return link
+  }
+
   async function replyUploadUrl(m: M, id: string, body: { replyId: string; contentType: string; size: number; durationSec: number }): Promise<Ticket> {
     voiceOn()
     const b = (body ?? {}) as Record<string, unknown>
@@ -345,7 +365,7 @@ export function createLinksStore<M extends string>(host: AnnotatedLinksHost<M>) 
     return preview(normalizeUrl(raw).url).catch(() => null)
   }
 
-  return { list, get, share, remove, whyUploadUrl, markSeen, reply, replyUploadUrl, fileVoiceReply, transcribeReply, audioUrl, preview: previewFor }
+  return { list, get, share, remove, whyUploadUrl, markSeen, reply, react, replyUploadUrl, fileVoiceReply, transcribeReply, audioUrl, preview: previewFor }
 }
 
 export type LinksStore<M extends string> = ReturnType<typeof createLinksStore<M>>
