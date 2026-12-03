@@ -120,6 +120,12 @@ try {
   expect(seen.status === 200 && typeof seen.json?.seenBy?.ben === 'string', 'POST /api/links/[id]/seen marks a recipient\'s first open')
   const replied = await call('POST', `/api/links/${id}/replies`, { headers: as('ben'), body: { text: 'Got it.' } })
   expect(replied.status === 200 && replied.json?.replies?.at(-1)?.text === 'Got it.', 'POST /api/links/[id]/replies files a typed reply')
+  const replyId = replied.json?.replies?.at(-1)?.id
+  const reacted = await call('POST', `/api/links/${id}/replies`, { headers: as('ana'), body: { reaction: { replyId, emoji: '🦄', value: true } } })
+  expect(reacted.status === 200 && reacted.json?.replies?.at(-1)?.reactions?.[0]?.emoji === '🦄' && reacted.json.replies.length === replied.json.replies.length, 'POST /api/links/[id]/replies with { reaction } keeps any emoji on the reply and files no reply')
+  const notEmoji = await call('POST', `/api/links/${id}/replies`, { headers: as('ana'), body: { reaction: { replyId, emoji: 'lol', value: true } } })
+  expect(notEmoji.status === 400 && notEmoji.json?.error === 'Pick one emoji.', 'a reaction that is not one emoji is refused in plain words')
+  expect((await call('POST', `/api/links/${id}/replies`, { headers: as('stranger'), body: { reaction: { replyId, emoji: '🦄', value: true } } })).status === 401, 'a stranger cannot react')
   const up = await call('POST', `/api/links/${id}/reply-upload-url`, { headers: as('ben'), body: { replyId: 'consumer-reply-0001', contentType: 'audio/webm', size: 2000, durationSec: 4 } })
   expect(up.status === 200 && new RegExp(`/links-audio/${id}/consumer-reply-0001\\.webm$`).test(up.json?.url ?? ''), 'POST /api/links/[id]/reply-upload-url signs a PUT under links-audio/')
   const audio = await call('GET', '/api/links/seed-spoken/replies/why/audio', { headers: as('ana') })

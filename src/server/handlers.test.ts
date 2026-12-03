@@ -241,3 +241,32 @@ describe('refusals', () => {
     expect(res.status).toBe(409)
   })
 })
+
+describe('reactions', () => {
+  it('react through the replies route: { reaction: { replyId, emoji, value } } answers the link', async () => {
+    const { host } = fakeHost()
+    const h = createLinksHandlers(host)
+    const { link } = await (await h.links.POST(post({ url: URL1, why: WHY, to: ['ben'] }))).json()
+    const id = ctx({ id: link.id })
+    const replied = await (await h.replies.POST(post({ text: 'hi' }), id)).json()
+    const replyId = replied.replies[0].id
+    vi.mocked(host.announce.replied).mockClear()
+    const res = await h.replies.POST(post({ reaction: { replyId, emoji: '😂', value: true } }), id)
+    expect(res.status).toBe(200)
+    const out = await res.json()
+    expect(out.replies).toHaveLength(1)
+    expect(out.replies[0].reactions).toEqual([{ by: 'ana', emoji: '😂', at: expect.any(String) }])
+    expect(host.announce.replied).not.toHaveBeenCalled()
+    const bad = await h.replies.POST(post({ reaction: { replyId, emoji: 'lol', value: true } }), id)
+    expect(bad.status).toBe(400)
+    expect(await bad.json()).toEqual({ error: 'Pick one emoji.' })
+  })
+
+  it('answers a stranger 401 and writes nothing', async () => {
+    const { host, f } = fakeHost()
+    vi.mocked(host.member).mockResolvedValue(null)
+    const res = await createLinksHandlers(host).replies.POST(post({ reaction: { replyId: 'reply-0001', emoji: '❤️', value: true } }), ctx({ id: 'l1' }))
+    expect(res.status).toBe(401)
+    expect(f.all('links')).toEqual({})
+  })
+})

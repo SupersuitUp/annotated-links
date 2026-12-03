@@ -36,7 +36,8 @@ function seedLinks(): AnnotatedLink<M>[] {
       at: day(0), via: 'app', seenBy: { ana: day(0) },
       preview: { kind: 'youtube', title: 'YouTube Developers Live: Embedded Web Player Customization', siteName: 'YouTube', youtubeId: 'M7lc1UVf-VE', startSec: 42 },
       replies: [
-        { id: 'seed-typed-reply', by: 'ana', at: day(1), text: 'Starting at the moment is the whole point. Saving this for the player work.' },
+        { id: 'seed-typed-reply', by: 'ana', at: day(1), text: 'Starting at the moment is the whole point. Saving this for the player work.',
+          reactions: [{ by: 'ben', emoji: '❤️', at: day(1) }, { by: 'ana', emoji: '❤️', at: day(1) }, { by: 'ben', emoji: '🦄', at: day(1) }] },
         { id: 'seed-voice-reply', by: 'ben', at: day(1), voice: { path: REPLY_AUDIO, contentType: 'audio/webm', durationSec: 7, words: 'Yes, and the start time survives the share, which is the bit I cared about.' } },
       ],
     },

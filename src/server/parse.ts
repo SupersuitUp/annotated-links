@@ -1,3 +1,4 @@
+import { isSingleEmoji } from '@supersuit/cowitness'
 import { RuleError } from '../errors.js'
 
 // Everything a request body says is checked here before the store reads anything.
@@ -79,4 +80,15 @@ export function parseShareBody(body: unknown): ShareInput {
     out.spokenWhy = { id: parseClientId(s.id, 'spokenWhy.id'), contentType: parseAudioType(s.contentType), durationSec: parseDuration(s.durationSec), heard: s.heard }
   }
   return out
+}
+
+// A reaction to a reply: { replyId, emoji, value }. One emoji (any, not only the six quick picks),
+// and value true to add it, false to take it back. The reply id is checked against the link later.
+export function parseReaction(body: unknown): { replyId: string; emoji: string; value: boolean } {
+  if (!body || typeof body !== 'object') throw new RuleError('Pick one emoji.', 400)
+  const b = body as Record<string, unknown>
+  if (typeof b.replyId !== 'string' || !b.replyId || b.replyId.length > 64) throw new RuleError('That reply is not here any more.', 404)
+  if (!isSingleEmoji(b.emoji)) throw new RuleError('Pick one emoji.', 400)
+  if (typeof b.value !== 'boolean') throw new RuleError('Pick one emoji.', 400)
+  return { replyId: b.replyId, emoji: b.emoji, value: b.value }
 }

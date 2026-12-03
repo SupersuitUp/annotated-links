@@ -1,6 +1,6 @@
 {
   "name": "@supersuit/annotated-links",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Share a link only with a why: the person you send it to reads your reason first, the link is marked seen, and they can reply typed or spoken.",
   "type": "module",
   "exports": {
@@ -57,7 +57,7 @@
     "undici": "^7.30.0"
   },
   "peerDependencies": {
-    "@supersuit/cowitness": "^0.2.0",
+    "@supersuit/cowitness": "^0.3.9",
     "firebase-admin": "^13.7.0",
     "next": ">=16.3.4 <17",
     "react": "^19.0.0",
@@ -69,7 +69,7 @@
     }
   },
   "devDependencies": {
-    "@supersuit/cowitness": "^0.2.0",
+    "@supersuit/cowitness": "^0.3.14",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
